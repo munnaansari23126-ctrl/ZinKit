@@ -1,12 +1,19 @@
 
-name: ZinKit Android Build Check
+name: ZinKit Android APK Build
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
-  check:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout ZinKit
@@ -20,13 +27,37 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 12266719
+          packages: platform-tools
 
-      - name: Check Android Project
+      - name: Extract Android ZIP files
         run: |
-          echo "Checking ZinKit Android files"
-          find . -maxdepth 3 -type f | head -80
-          if [ -f gradlew ]; then
-            echo "Gradle wrapper found"
-          else
-            echo "Android Gradle wrapper missing"
+          mkdir -p android-source
+          find . -maxdepth 1 -name "*.zip" -print0 |
+          while IFS= read -r -d '' file; do
+            unzip -o "$file" -d android-source
+          done
+
+      - name: Find Android Project
+        id: project
+        run: |
+          WRAPPER=$(find . -name gradlew -not -path './.git/*' | head -1)
+          if [ -z "$WRAPPER" ]; then
+            echo "Android Gradle project not found"
+            exit 1
           fi
+          echo "dir=$(dirname "$WRAPPER")" >> "$GITHUB_OUTPUT"
+
+      - name: Build Customer Admin Rider APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZinKit-Android-APK
+          path: "**/build/outputs/apk/**/*.apk"
+          retention-days: 14
