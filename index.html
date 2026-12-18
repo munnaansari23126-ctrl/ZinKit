@@ -1,79 +1,184 @@
-<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MD Munna Rider V15 - Blinkit Style</title><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><style>*{box-sizing:border-box}body{margin:0;background:#f5f7f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial;color:#111827}.top{background:#111827;color:#fff;padding:16px;position:sticky;top:0}.top h1{margin:0;font-size:22px}.wrap{max-width:800px;margin:auto;padding:15px}.card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px;margin-bottom:14px}.field{margin:10px 0}input{width:100%;padding:12px;border:1px solid #d1d5db;border-radius:9px;font:inherit}button{border:0;border-radius:10px;padding:12px 15px;font-weight:800;cursor:pointer}.primary{background:#16a34a;color:#fff}.danger{background:#dc2626;color:#fff}.secondary{background:#e5e7eb}.status{padding:10px;border-radius:9px;background:#f3f4f6;margin:10px 0;font-weight:700}.ok{background:#dcfce7;color:#166534}.err{background:#fee2e2;color:#991b1b}.login{max-width:420px;margin:8vh auto}.hidden{display:none}.row{display:flex;gap:10px;flex-wrap:wrap}.row button{flex:1}.big{font-size:22px;font-weight:900}.order{border-top:1px solid #eee;padding:14px 0}.map{display:inline-block;margin-top:8px;color:#2563eb;font-weight:800;text-decoration:none}</style><meta name="theme-color" content="#111827"><link rel="manifest" href="manifest.webmanifest"><style>.product-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.product-grid input{min-width:0}.product-list{margin-top:12px}.product-item{border:1px solid #eee;border-radius:10px;padding:10px;margin:8px 0}.thumb{width:56px;height:56px;object-fit:cover;border-radius:8px;vertical-align:middle;margin-right:8px}@media(max-width:520px){.product-grid{grid-template-columns:1fr}}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-touch-icon" href="./icon-180.png"></head><body><div class="top"><h1>🚴 MD Munna Rider V15</h1></div><main class="wrap"><section id="login" class="card login"><h2>Rider Login</h2><div class="field"><input id="email" type="email" placeholder="Rider Email"></div><div class="field"><input id="password" type="password" placeholder="Password"></div><button id="loginBtn" class="primary" style="width:100%">Login</button><div id="loginMsg" class="status"></div></section><section id="app" class="hidden"><div class="card"><div class="big">📍 Rider Live Location</div><div id="locStatus" class="status">Location OFF</div><div class="row"><button id="startBtn" class="primary">📍 Start Location</button><button id="stopBtn" class="danger">⛔ Stop Location</button></div></div><div class="card" id="zinkitEarningsCard"><h2>💰 My Earnings</h2><div id="zinkitEarningsSummary" class="status">Loading...</div></div><div class="card"><h2>📦 My Orders</h2><div id="ordersMsg" class="status">Loading...</div><div id="orders"></div></div><div class="card"><h2>➕ Add Product</h2>
-<div class="product-grid">
-<input id="pName" placeholder="Product Name">
-<select id="pOption" style="width:100%;padding:12px;border:1px solid #d1d5db;border-radius:9px;font:inherit;background:#fff"><option value="">Select Option</option><option value="500g">500g</option><option value="1kg">1kg</option><option value="2kg">2kg</option></select>
-<input id="pPrice" type="number" min="0" step="0.01" placeholder="Price ₹">
-<input id="pImage" type="file" accept="image/*" title="Image 1 select karein (Photos / Files / Camera)">
-<input id="pImage2" type="file" accept="image/*" title="Image 2 select karein (Photos / Files / Camera)">
-</div>
-<button id="saveProductBtn" class="primary" style="width:100%;margin-top:10px">💾 Save Product</button>
-<div id="productMsg" class="status">Product management</div>
-<div id="productList" class="product-list"></div></div><button id="logoutBtn" class="secondary" style="width:100%">Logout</button></section></main><script>const SUPABASE_URL='https://fxwwvhfpmggvbnxwocls.supabase.co';const SUPABASE_KEY='sb_publishable_hGrj4EXH8sv8i36yrC89bg_KBjzvVUp';const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY); window.db=db;let watchId=null;let riderId=null; Object.defineProperty(window,'riderId',{get:()=>riderId});let activeOrderId=null;const $=id=>document.getElementById(id);function msg(id,text,ok=false){$(id).textContent=text;$(id).className='status '+(ok?'ok':'err')}async function login(){const email=$('email').value.trim(),password=$('password').value;if(!email||!password)return msg('loginMsg','Email aur password bharo.');const r=await db.auth.signInWithPassword({email,password});if(r.error)return msg('loginMsg',r.error.message);riderId=r.data.user.id; $('login').classList.add('hidden');$('app').classList.remove('hidden');msg('locStatus','Location OFF');loadOrders();startOrderRealtime();loadProducts()}async function startLocation(){if(!activeOrderId)return msg('locStatus','Pehle ek order par Start Delivery dabaiye.');if(!navigator.geolocation)return msg('locStatus','Is browser me GPS available nahi hai.');if(watchId!==null)return;msg('locStatus','📍 Location start ho rahi hai...');watchId=navigator.geolocation.watchPosition(async pos=>{const lat=pos.coords.latitude,lon=pos.coords.longitude;const {error}=await db.from('rider_locations').upsert({rider_id:riderId,latitude:lat,longitude:lon,updated_at:new Date().toISOString()},{onConflict:'rider_id'});if(error)msg('locStatus','Location save failed: '+error.message);else msg('locStatus','🟢 Live Location ON\n'+lat.toFixed(6)+', '+lon.toFixed(6),true)},err=>{msg('locStatus','GPS error: '+err.message);if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}},{enableHighAccuracy:true,maximumAge:5000,timeout:15000})}function stopLocation(){if(watchId!==null)navigator.geolocation.clearWatch(watchId);watchId=null;msg('locStatus','Location OFF')}async function claimOrder(id){
-  const first=await db.from('orders').update({rider_id:riderId,status:'Out for Delivery'}).eq('id',id).is('rider_id',null);
+<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZinKit Delivery Partner</title><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><style>*{box-sizing:border-box}body{margin:0;background:#f5f7f9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial;color:#111827}.top{background:#111827;color:#fff;padding:16px;position:sticky;top:0}.top h1{margin:0;font-size:22px}.wrap{max-width:800px;margin:auto;padding:15px}.card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px;margin-bottom:14px}.field{margin:10px 0}input{width:100%;padding:12px;border:1px solid #d1d5db;border-radius:9px;font:inherit}button{border:0;border-radius:10px;padding:12px 15px;font-weight:800;cursor:pointer}.primary{background:#16a34a;color:#fff}.danger{background:#dc2626;color:#fff}.secondary{background:#e5e7eb}.status{padding:10px;border-radius:9px;background:#f3f4f6;margin:10px 0;font-weight:700}.ok{background:#dcfce7;color:#166534}.err{background:#fee2e2;color:#991b1b}.login{max-width:420px;margin:8vh auto}.hidden{display:none}.row{display:flex;gap:10px;flex-wrap:wrap}.row button{flex:1}.big{font-size:22px;font-weight:900}.order{border-top:1px solid #eee;padding:14px 0}.map{display:inline-block;margin-top:8px;color:#2563eb;font-weight:800;text-decoration:none}</style><meta name="theme-color" content="#111827"><link rel="manifest" href="manifest.webmanifest"><style>.product-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.product-grid input{min-width:0}.product-list{margin-top:12px}.product-item{border:1px solid #eee;border-radius:10px;padding:10px;margin:8px 0}.thumb{width:56px;height:56px;object-fit:cover;border-radius:8px;vertical-align:middle;margin-right:8px}@media(max-width:520px){.product-grid{grid-template-columns:1fr}}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-touch-icon" href="./icon-180.png"><link rel="apple-touch-icon" href="./icon-180.png"><meta name="apple-mobile-web-app-title" content="ZinKit Rider"><style>.top{background:#10231a;padding:22px 18px}.top h1{font-size:20px}.partnerHero{background:linear-gradient(120deg,#103b28,#168044);border-radius:18px;color:#fff;padding:20px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px}.partnerHero h2{margin:5px 0;font-size:23px}.partnerHero p{font-size:12px;opacity:.88;margin:4px 0}.partnerEyebrow{font-size:10px;font-weight:800;letter-spacing:1px;opacity:.8}.partnerBadge{font-size:11px;white-space:nowrap;background:#ffffff26;padding:8px;border-radius:22px}.partnerBadge.online{background:#d9fbe4;color:#136332}.partnerStats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:16px}.partnerStat{border:1px solid #e4eee8;background:#fff;padding:13px 9px;border-radius:13px;display:flex;flex-direction:column;gap:6px}.partnerStat small{font-size:11px;color:#6b7280}.partnerStat strong{font-size:23px;color:#146b3d}.card{box-shadow:0 2px 10px #152e1b09;border-radius:17px}.card h2{font-size:19px}.order{background:#f8faf9;border:1px solid #e2ece6;padding:14px;border-radius:13px;margin:12px 0;line-height:1.8}.primary{background:#13833f}.status{white-space:pre-line}@media(max-width:430px){.partnerHero{padding:14px}.partnerHero h2{font-size:18px}.partnerBadge{font-size:10px}}</style><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><style>#riderMap{height:320px;border-radius:15px;background:#e8f0eb;z-index:0}.mapTools{display:flex;gap:10px;margin-top:10px}.mapTools button{flex:1}#riderMapStatus{font-weight:700;margin:10px 0;color:#166534}</style><style>
+/* ZinKit Rider premium finish */
+body{background:radial-gradient(circle at 8% 0%,#e7f5eb 0,transparent 30%),#f4f8f5;color:#14251a}
+.top{background:linear-gradient(115deg,#0b3421,#126b3d 65%,#168447);box-shadow:0 5px 18px #103a241f}
+.wrap{max-width:900px}
+.card{border-color:#e0ebe3;box-shadow:0 5px 18px #123b210d}
+.order{background:linear-gradient(180deg,#fff,#f8fbf8);border-color:#dfeae2;box-shadow:0 2px 9px #123b2108}
+input:focus{outline:2px solid #a5d8b4;outline-offset:1px;border-color:#5ca877}
+button{transition:filter .15s ease,transform .15s ease}button:hover{filter:brightness(1.04)}button:active{transform:scale(.985)}
+#riderOrdersPager button{min-height:44px}
+@media(max-width:520px){.wrap{padding:12px}.card{padding:14px}.partnerStats{gap:7px}}
+</style><style id="zinkit-ultra-glow-v1">
+:root{--zk-neon:#20e7a0;--zk-neon2:#7affd1}
+body{accent-color:var(--zk-neon)}.card,.order,.partnerHero,.partnerStat,.map,.wrap{box-shadow:0 6px 22px rgba(0,50,35,.08),0 0 0 1px rgba(32,231,160,.06);border-color:rgba(32,231,160,.16);transition:box-shadow .22s ease,border-color .22s ease}
+button,.primary,.secondary{transition:transform .16s ease,box-shadow .2s ease,filter .2s ease}button:active{transform:scale(.98)}
+.primary{box-shadow:0 5px 18px rgba(0,190,125,.22),inset 0 1px 0 rgba(255,255,255,.22)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--zk-neon)!important;box-shadow:0 0 0 3px rgba(32,231,160,.15),0 0 15px rgba(32,231,160,.12)!important}
+.partnerHero{box-shadow:0 10px 30px rgba(0,190,125,.13)}.status.ok,.liveDot{box-shadow:0 0 14px rgba(32,231,160,.22)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--zk-neon);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style id="zinkit-premium-hd-2026">
+:root{--zk-neon:#35e6a4;--zk-deep:#064b35}html{-webkit-font-smoothing:antialiased}body{background:radial-gradient(ellipse at 5% 0,rgba(53,230,164,.18),transparent 34%),radial-gradient(ellipse at 100% 5%,rgba(231,200,121,.12),transparent 28%),#f5faf7}.top{background:linear-gradient(115deg,#062f22,#08764a 65%,#0b9a61)!important;box-shadow:0 9px 28px rgba(4,65,43,.22)!important}.card,.order,.partnerHero,.partnerStat,.map{background:linear-gradient(150deg,#fff,#f7fffa)!important;border:1px solid rgba(8,124,75,.14)!important;border-radius:19px!important;box-shadow:0 7px 22px rgba(9,62,41,.08),0 0 0 1px rgba(255,255,255,.8) inset!important}button{border-radius:13px!important;box-shadow:0 5px 15px rgba(8,124,75,.18),0 0 0 1px rgba(255,255,255,.15) inset!important}button:active{transform:scale(.975)}input:focus,select:focus,textarea:focus{outline:0!important;border-color:#20c98b!important;box-shadow:0 0 0 3px rgba(32,201,139,.14),0 0 17px rgba(32,201,139,.12)!important}#riderMap{border:1px solid rgba(8,124,75,.16);box-shadow:0 7px 20px rgba(9,62,41,.09)}.status.ok,.liveDot{box-shadow:0 0 0 4px rgba(53,230,164,.12),0 0 16px rgba(53,230,164,.35)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style><style id="zinkit-signature-luxury-v3">
+/* ZinKit Signature Luxury V3 — visual-only layer */
+:root{--zk-v3-forest:#063b2b;--zk-v3-emerald:#087c4b;--zk-v3-gold:#d8b96e}body{background:radial-gradient(ellipse at 4% 0,rgba(81,226,165,.18),transparent 34%),radial-gradient(ellipse at 100% 5%,rgba(216,185,110,.13),transparent 28%),#f4faf6!important}
+.top{background:linear-gradient(112deg,#052e22,#075b3d 55%,#0b8d59)!important;border-bottom:1px solid rgba(224,255,239,.24)!important;box-shadow:0 10px 30px rgba(3,54,36,.2)!important}.card,.order,.partnerHero,.partnerStat,.map{border:1px solid rgba(8,124,75,.14)!important;border-radius:20px!important;background:linear-gradient(150deg,#fff,#f5fff9)!important;box-shadow:0 8px 23px rgba(9,54,36,.075),0 1px 0 #fff inset!important}.partnerHero{background:linear-gradient(120deg,#063b2b,#087c4b 65%,#11a46a)!important;color:#fff!important}.partnerHero h2,.partnerHero p,.partnerHero .partnerEyebrow{color:#fff!important}.partnerStat strong{color:#087c4b!important}
+button.primary,.primary{background:linear-gradient(115deg,#064b35,#087c4b 58%,#12a56b)!important;color:#fff!important;border:1px solid rgba(218,255,237,.28)!important;box-shadow:0 7px 18px rgba(5,103,65,.2),0 1px 0 rgba(255,255,255,.18) inset!important}button.secondary{background:linear-gradient(145deg,#fff,#effcf5)!important;color:#075b3d!important;border:1px solid rgba(8,124,75,.18)!important}input,select,textarea{border-radius:13px!important;border-color:rgba(8,124,75,.2)!important}input:focus,select:focus,textarea:focus{outline:0!important;border-color:#16a875!important;box-shadow:0 0 0 3px rgba(22,168,117,.14),0 0 18px rgba(22,168,117,.12)!important}#riderMap{border:1px solid rgba(8,124,75,.2)!important;box-shadow:0 9px 24px rgba(9,54,36,.12)!important;border-radius:17px!important}.status.ok,.liveDot{box-shadow:0 0 0 4px rgba(53,230,164,.13),0 0 17px rgba(53,230,164,.38)!important}@media(hover:hover){.card:hover,.order:hover{transform:translateY(-2px);box-shadow:0 13px 27px rgba(7,90,55,.13)!important}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<style id="zinkit-atelier-v4">
+
+/* ZinKit Atelier V4 — rider brand identity */
+:root{--zk-forest:#073b2b;--zk-emerald:#08784d;--zk-lime:#c9f36b;--zk-gold:#d9bd78}
+body{background:radial-gradient(ellipse at 4% 0,rgba(201,243,107,.17),transparent 32%),radial-gradient(ellipse at 100% 4%,rgba(8,120,77,.11),transparent 30%),#f4faf6!important}
+.top,header{background:linear-gradient(112deg,#052d21,#07563b 55%,#087e50)!important;border-bottom:1px solid rgba(217,189,120,.4)!important;box-shadow:0 12px 30px rgba(5,49,34,.2)!important}
+.card,.order,.partnerStat,.map{border:1px solid rgba(8,120,77,.14)!important;border-radius:20px!important;background:linear-gradient(150deg,#fff,#f3fbf6)!important;box-shadow:0 9px 23px rgba(9,54,36,.075),inset 0 1px #fff!important}
+.partnerHero{background:linear-gradient(120deg,#052d21,#08784d 68%,#13a66c)!important;color:#fff!important;border:1px solid rgba(217,189,120,.4)!important;border-radius:22px!important;box-shadow:0 12px 28px rgba(5,49,34,.2)!important}
+.partnerHero h2,.partnerHero p,.partnerHero .partnerEyebrow{color:#fff!important}
+.partnerStat strong{color:#08784d!important}
+button.primary,.primary{background:linear-gradient(115deg,#06452f,#08784d 60%,#12a46b)!important;color:#fff!important;border:1px solid rgba(217,189,120,.32)!important;box-shadow:0 7px 18px rgba(5,103,65,.2)!important}
+button.secondary{background:linear-gradient(145deg,#fff,#effaf3)!important;color:#075b3d!important;border:1px solid rgba(8,120,77,.18)!important}
+input,select,textarea{border-radius:13px!important;border-color:rgba(8,120,77,.2)!important}
+input:focus,select:focus,textarea:focus{outline:0!important;border-color:#16a875!important;box-shadow:0 0 0 3px rgba(22,168,117,.14)!important}
+#riderMap{border:1px solid rgba(8,120,77,.2)!important;box-shadow:0 9px 24px rgba(9,54,36,.12)!important;border-radius:18px!important}
+@media(hover:hover){.card:hover,.order:hover{transform:translateY(-2px);box-shadow:0 13px 27px rgba(7,90,55,.13)!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+</style>
+
+<style>
+.zkMapCard{overflow:hidden}.zkMapHead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}.zkMapHead h2{margin:4px 0}.zkMapEyebrow{font-size:10px;font-weight:900;letter-spacing:1.4px;color:#07834f}.zkFullBtn{white-space:nowrap;font-size:12px;padding:10px}.zkMapMetrics{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:13px 0}.zkMapMetrics>div{background:#effaf3;border:1px solid #d8f0e1;border-radius:12px;padding:10px 8px;min-width:0}.zkMapMetrics small{display:block;font-size:9px;letter-spacing:.5px;color:#64748b;font-weight:800}.zkMapMetrics strong{display:block;margin-top:5px;font-size:17px;color:#075b3d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.zkMapLegend{display:flex;gap:14px;flex-wrap:wrap;margin:11px 2px 5px;font-size:11px;color:#475569}.zkMapLegend span{display:flex;align-items:center;gap:5px}.zkMapLegend i{width:9px;height:9px;border-radius:50%;display:inline-block}.zkLegendRider{background:#0b8d59}.zkLegendDest{background:#f04438}.zkLegendRoute{background:#2878ee;border-radius:2px!important;width:16px!important;height:4px!important}.zkMapCard #riderMap{height:min(58vh,520px);min-height:340px;border-radius:16px;overflow:hidden}.zkMapCard.zkMapFullscreen{position:fixed!important;inset:0!important;z-index:99999!important;margin:0!important;border-radius:0!important;overflow:auto!important;background:#fff!important;padding:12px!important}.zkMapCard.zkMapFullscreen #riderMap{height:calc(100vh - 250px);min-height:360px}.zkRiderPin{background:#087c4b;border:3px solid #fff;border-radius:50%;width:40px;height:40px;display:grid;place-items:center;color:#fff;font-size:21px;box-shadow:0 3px 14px #064b3580}.zkDestPin{background:#e83b32;border:3px solid #fff;border-radius:50% 50% 50% 0;width:32px;height:32px;transform:rotate(-45deg);display:grid;place-items:center;box-shadow:0 3px 12px #7f1d1d55}.zkDestPin span{transform:rotate(45deg);color:white;font-size:15px}.zkMapCard .leaflet-control-attribution{font-size:9px}@media(max-width:430px){.zkMapMetrics strong{font-size:15px}.zkMapCard #riderMap{min-height:320px}.zkMapLegend{gap:9px;font-size:10px}}
+</style>
+</head><body><div class="top"><h1>🚴 ZinKit Delivery Partner</h1></div><main class="wrap"><section id="login" class="card login"><h2>Rider Login</h2><div class="field"><input id="email" type="email" placeholder="Rider Email"></div><div class="field"><input id="password" type="password" placeholder="Password"></div><button id="loginBtn" class="primary" style="width:100%">Login</button><div id="loginMsg" class="status"></div></section><section id="app" class="hidden"><div class="partnerHero"><div><div class="partnerEyebrow">ZINKIT DELIVERY PARTNER</div><h2>Welcome, Rider 👋</h2><p>Orders accept karein aur delivery safely complete karein.</p></div><span class="partnerBadge" id="partnerBadge">● Offline</span></div><div class="card" id="availabilityCard"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><b>Rider Availability</b><div id="availabilityHint" class="status">Aap Offline hain. Orders receive karne ke liye Online karein.</div></div><button id="availabilityBtn" class="primary" type="button" onclick="toggleRiderAvailability()">🟢 Go Online</button></div></div><div class="partnerStats"><div class="partnerStat"><small>📦 Orders</small><strong id="partnerOrdersCount">0</strong></div><div class="partnerStat"><small>🚴 Active</small><strong id="partnerActiveCount">0</strong></div><div class="partnerStat"><small>📍 GPS</small><strong id="partnerGpsStatus">OFF</strong></div></div><div class="card"><div class="big">📍 Rider Live Location</div><small>Online hone par GPS permission allow karein. Delivery complete/offline hone par tracking band kar sakte hain.</small><div id="locStatus" class="status">Location OFF</div><div class="row"><button id="startBtn" class="primary">📍 Start Location</button><button id="stopBtn" class="danger">⛔ Stop Location</button></div></div><div class="card zkMapCard"><div class="zkMapHead"><div><div class="zkMapEyebrow">LIVE DELIVERY NAVIGATION</div><h2>🗺️ Delivery Route</h2><div id="riderMapStatus">GPS start karein aur assigned order select hoga</div></div><button class="secondary zkFullBtn" type="button" onclick="zkToggleMapFullscreen()">⛶ Full Map</button></div><div class="zkMapMetrics"><div><small>REMAINING DISTANCE</small><strong id="zkRouteDistance">—</strong></div><div><small>EST. ARRIVAL</small><strong id="zkRouteEta">—</strong></div><div><small>ROUTE</small><strong id="zkRouteState">Waiting</strong></div></div><div id="riderMap"></div><div class="mapTools"><button class="primary" onclick="zkLocate()">📍 My Location</button><button class="secondary" onclick="zkNavigate()">🧭 Start Navigation</button></div><div class="zkMapLegend"><span><i class="zkLegendRider"></i> Rider live GPS</span><span><i class="zkLegendDest"></i> Customer drop</span><span><i class="zkLegendRoute"></i> Road route</span></div><div id="zkRouteNotice" class="small">Route aur ETA ke liye Rider GPS aur active order ki Customer Location zaroori hai.</div></div><div class="card" id="zinkitEarningsCard"><h2>📊 Delivery Performance</h2><div id="zinkitEarningsSummary" class="status">Loading...</div><small>Actual rider payout tabhi dikhaya ja sakta hai jab Admin ka per-order payout/commission field database mein configured ho.</small></div><div class="card"><h2>📦 My Orders</h2><div id="ordersMsg" class="status">Loading...</div><div id="orders"></div><div id="riderOrdersPager" class="row" style="margin-top:10px;align-items:center;gap:8px"></div></div><button id="logoutBtn" class="secondary" style="width:100%">Logout</button></section></main><script>const SUPABASE_URL='https://fxwwvhfpmggvbnxwocls.supabase.co';const SUPABASE_KEY='sb_publishable_hGrj4EXH8sv8i36yrC89bg_KBjzvVUp';const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}});
+// Keep Supabase auth token fresh when this installed app returns to foreground.
+(function(){
+ if(!db?.auth || window.__zinkitSessionRefreshInstalled)return;
+ window.__zinkitSessionRefreshInstalled=true;
+ let busy=false;
+ async function refreshOnResume(){
+  if(busy || document.visibilityState==='hidden')return;
+  busy=true;
+  try{const r=await db.auth.getSession();if(r?.error)console.warn('Session refresh check:',r.error.message);}
+  catch(e){console.warn('Session refresh deferred:',e?.message||e);}
+  finally{busy=false;}
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshOnResume();});
+ window.addEventListener('pageshow',refreshOnResume);
+ window.addEventListener('focus',refreshOnResume);
+ window.addEventListener('online',refreshOnResume);
+})(); window.db=db;let watchId=null;let riderId=null; Object.defineProperty(window,'riderId',{get:()=>riderId});let activeOrderId=null;let riderOnline=false;const $=id=>document.getElementById(id);function msg(id,text,ok=false){$(id).textContent=text;$(id).className='status '+(ok?'ok':'err')}async function login(){const email=$('email').value.trim(),password=$('password').value;if(!email||!password)return msg('loginMsg','Email aur password bharo.');const r=await db.auth.signInWithPassword({email,password});if(r.error)return msg('loginMsg',r.error.message);riderId=r.data.user.id; $('login').classList.add('hidden');$('app').classList.remove('hidden');msg('locStatus','Location OFF');riderOnline=false;renderAvailability();loadOrders();startOrderRealtime();setTimeout(()=>window.zinkitLoadEarnings?.(),500)}function renderAvailability(){const b=$('availabilityBtn'),h=$('availabilityHint');if(!b||!h)return;b.textContent=riderOnline?'⛔ Go Offline':'🟢 Go Online';b.className=riderOnline?'danger':'primary';h.textContent=riderOnline?'Aap Online hain. Available orders dekh sakte hain.':'Aap Offline hain. Naye orders accept nahi kar sakte.';const badge=$('partnerBadge');if(badge){badge.textContent=riderOnline?'● Online':'● Offline';badge.classList.toggle('online',riderOnline)}}
+async function toggleRiderAvailability(){if(!riderOnline){riderOnline=true;renderAvailability();await startLocation();await loadOrders();}else{riderOnline=false;stopLocation();renderAvailability();await loadOrders();}}
+async function startLocation(){if(!riderOnline)return msg('locStatus','Pehle Go Online karein.');if(!navigator.geolocation){msg('locStatus','Is browser me GPS available nahi hai.');return;}if(watchId!==null)return;msg('locStatus','📍 Location start ho rahi hai...');watchId=navigator.geolocation.watchPosition(async pos=>{const lat=pos.coords.latitude,lon=pos.coords.longitude;const {error}=await db.from('rider_locations').upsert({rider_id:riderId,latitude:lat,longitude:lon,updated_at:new Date().toISOString()},{onConflict:'rider_id'});if(error)msg('locStatus','Location save failed: '+error.message);else {zkMapUpdate(lat,lon);msg('locStatus','🟢 Live Location ON\n'+lat.toFixed(6)+', '+lon.toFixed(6),true);zkPartnerGPS(true)}},err=>{msg('locStatus','GPS error: '+err.message);if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}},{enableHighAccuracy:true,maximumAge:5000,timeout:15000})}
+function stopLocation(){if(watchId!==null)navigator.geolocation.clearWatch(watchId);watchId=null;msg('locStatus','Location OFF');zkPartnerGPS(false)}
+async function claimOrder(id){
+  if(!riderOnline)return msg('ordersMsg','Pehle Go Online karein, phir order accept karein.');
+  // Atomic claim: only one rider can claim an unassigned order.
+  const first=await db.from('orders').update({rider_id:riderId,status:'Accepted'}).eq('id',id).is('rider_id',null).select('id').maybeSingle();
   if(first.error){
-    return msg('ordersMsg','Order assign failed: '+first.error.message+' — secure rider assignment ke liye orders.rider_id UUID column aur authenticated rider session zaroori hai.');
+    return msg('ordersMsg','Order accept failed: '+first.error.message+' — orders.rider_id UUID column aur authenticated rider session check karein.');
+  }else if(!first.data){
+    msg('ordersMsg','Ye order kisi doosre rider ne pehle hi accept kar liya. Orders refresh ho rahe hain.');
+    await loadOrders();
+    return;
   }else{
     activeOrderId=id;
-    msg('ordersMsg','Order #'+id+' aapko assign ho gaya. Ab Start Location dabaiye.',true);
+    db.from('orders').select('latitude,longitude').eq('id',id).maybeSingle().then(({data})=>zkDestination(data));
+    msg('ordersMsg','Order #'+id+' accept ho gaya. Ab Shop Pickup par jaakar status update karein.',true);
   }
   loadOrders();
-  startLocation();
 }
 async function setStatus(id,status){
-  const q=await db.from('orders').update({status}).eq('id',id).eq('rider_id',riderId);
+  const order=riderOrderRows.find(o=>String(o.id)===String(id));
+  const current=String(order?.status||'').toLowerCase();
+  const allowed={'accepted':['assigned'],'shop pickup':['accepted'],'picked up':['shop pickup','at shop','reached shop'],'out for delivery':['picked up'],'delivered':['out for delivery'],'cancelled':['accepted','shop pickup','at shop','reached shop','picked up','out for delivery']};
+  if(!(allowed[String(status).toLowerCase()]||[]).includes(current))return msg('ordersMsg','Is status ka next step allowed nahi hai. Current: '+(order?.status||'unknown'));
+  const q=await db.from('orders').update({status}).eq('id',id).eq('rider_id',riderId).select('id').maybeSingle();
   if(q.error)return msg('ordersMsg','Status update failed: '+q.error.message);
-  if(status==='Delivered'||status==='Cancelled'||status==='Canceled') activeOrderId=null;
+  if(!q.data)return msg('ordersMsg','Status update nahi hua. Order assignment aur Supabase RLS check karein.');
+  if(status==='Delivered'||status==='Cancelled'||status==='Canceled'||status==='Order Cancelled') activeOrderId=null;
+  else activeOrderId=id;
   msg('ordersMsg','Order #'+id+' status: '+status,true); loadOrders();
 }
-function startOrderRealtime(){try{db.channel('rider-orders-live').on('postgres_changes',{event:'*',schema:'public',table:'orders'},()=>loadOrders()).subscribe()}catch(e){}}async function loadOrders(){
-  const r=await db.from('orders').select('*').order('created_at',{ascending:false});
-  if(r.error)return msg('ordersMsg','Orders load failed: '+r.error.message);
-  $('ordersMsg').textContent=r.data.length?'Orders loaded':'Abhi koi order nahi hai.';
-  $('ordersMsg').className='status '+(r.data.length?'ok':'');
-  $('orders').innerHTML=r.data.map(o=>{
-    let items=Array.isArray(o.items)?o.items.map(x=>`${x.name||x.Product||'Product'} × ${x.qty||x.quantity||1}`).join(', '):String(o.items||'');
-    let hasLoc=o.latitude!=null&&o.longitude!=null;
-    let map=hasLoc?`<a class="map" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(o.latitude+','+o.longitude)}">🗺️ Customer Location / Navigate</a>`:`<div class="status err">📍 Customer GPS location is not saved. Customer App me Location Allow karke order place karein.</div>`;
-    const done=['Delivered','Cancelled','Canceled','Order Cancelled'].includes(String(o.status||''));
-    const claim=!o.rider_id&&!done?`<button class="primary" style="margin-top:8px;width:100%" onclick='claimOrder(${JSON.stringify(o.id)})'>🚴 Take Order & Start Delivery</button>`:(o.rider_id===riderId||activeOrderId===o.id)?`<div class="status ok">🚴 This order is active for you</div>`:'';
-    const actions=(o.rider_id===riderId||activeOrderId===o.id)?`<div class="row" style="margin-top:8px">
-      <button class="primary" onclick='setStatus(${JSON.stringify(o.id)},"Out for Delivery")'>🚚 Out for Delivery</button>
-      <button class="primary" onclick='setStatus(${JSON.stringify(o.id)},"Delivered")'>✅ Delivered</button>
-      <button class="danger" onclick='setStatus(${JSON.stringify(o.id)},"Cancelled")'>❌ Cancel</button>
-    </div>`:'';
-    return `<div class="order"><b>Order #${o.id}</b><br>📌 Status: ${o.status||''}<br>👤 ${o.customer_name||''}<br>📞 ${o.mobile||''}<br>📍 ${o.address||''}<br>🛒 ${items}<br>💰 ₹${o.total||0}<br>${map}${claim}${actions}</div>`;
-  }).join('');
+function riderStageActions(o){
+  const status=String(o.status||'').toLowerCase();
+  if(status==='assigned')return `<button class="primary" onclick='setStatus(${JSON.stringify(o.id)},"Accepted")'>✅ Accept Assigned Order</button>`;
+  if(status==='accepted')return `<button class="primary" onclick='setStatus(${JSON.stringify(o.id)},"Shop Pickup")'>🏪 Reached Shop / Shop Pickup</button>`;
+  if(status==='shop pickup'||status==='at shop'||status==='reached shop')return `<button class="primary" onclick='setStatus(${JSON.stringify(o.id)},"Picked Up")'>📦 Picked Up</button>`;
+  if(status==='picked up')return `<button class="primary" onclick='setStatus(${JSON.stringify(o.id)},"Out for Delivery")'>🚴 Out for Delivery</button>`;
+  if(status==='out for delivery')return `<button class="primary" onclick='setStatus(${JSON.stringify(o.id)},"Delivered")'>✅ Delivered</button>`;
+  if(status==='pending'||status==='confirmed'||status==='processing')return `<div class="status">Order status: ${o.status}. Admin/store processing ke baad rider accept kar sakta hai.</div>`;
+  return `<div class="status">Current status: ${o.status||'—'}</div>`;
 }
-async function saveProduct(){
-  const name=$('pName').value.trim(), option=$('pOption').value.trim(), price=Number($('pPrice').value);
-  if(!name||!option||!Number.isFinite(price)) return msg('productMsg','Product name, option aur valid price bharo.');
-  async function fileToDataURL(file){
-    if(!file)return null;
-    return await new Promise((resolve,reject)=>{
-      const fr=new FileReader();
-      fr.onload=()=>resolve(fr.result);
-      fr.onerror=reject;
-      fr.readAsDataURL(file);
-    });
+let riderOrderRows=[];
+let riderOrderTotal=0;
+let riderOrderRequestToken=0;
+const RIDER_ORDER_PAGE_SIZE=50;
+function startOrderRealtime(){try{db.channel('rider-orders-live').on('postgres_changes',{event:'*',schema:'public',table:'orders'},()=>loadOrders()).subscribe()}catch(e){}}
+async function loadOrders(append=false){
+  if(!riderId)return;
+  const token=++riderOrderRequestToken;
+  const pager=$('riderOrdersPager');
+  if(!append){riderOrderRows=[];if(pager)pager.innerHTML='';$('orders').innerHTML='<div class="status">Orders load ho rahe hain…</div>';}
+  const from=append?riderOrderRows.length:0;
+  try{
+    let q=db.from('orders').select('*',{count:'exact'}).or('rider_id.is.null,rider_id.eq.'+riderId).order('created_at',{ascending:false}).range(from,from+RIDER_ORDER_PAGE_SIZE-1);
+    const r=await q;
+    if(r.error)throw r.error;
+    if(token!==riderOrderRequestToken)return;
+    const page=Array.isArray(r.data)?r.data:[];
+    riderOrderTotal=Number(r.count??(from+page.length));
+    const seen=new Set(riderOrderRows.map(o=>String(o.id)));
+    riderOrderRows=riderOrderRows.concat(page.filter(o=>!seen.has(String(o.id))));
+    const rows=riderOrderRows.filter(o=>String(o.rider_id)===String(riderId)||riderOnline);
+    const current=rows.find(o=>String(o.rider_id)===String(riderId)&&!['Delivered','Cancelled','Canceled','Order Cancelled'].includes(String(o.status||'')));
+    if(current){activeOrderId=current.id;db.from('orders').select('latitude,longitude').eq('id',current.id).maybeSingle().then(({data})=>zkDestination(data));}
+    $('ordersMsg').textContent=riderOrderTotal?`${riderOrderTotal.toLocaleString('en-IN')} available / assigned orders · ${rows.length} loaded`:'Abhi koi order nahi hai.';
+    document.getElementById('partnerOrdersCount').textContent=rows.length;
+    document.getElementById('partnerActiveCount').textContent=rows.filter(o=>String(o.rider_id)===String(riderId)&&!['Delivered','Cancelled','Canceled','Order Cancelled'].includes(String(o.status||''))).length;
+    $('ordersMsg').className='status '+(riderOrderTotal?'ok':'');
+    if(!rows.length){$('orders').innerHTML='<div class="status">Abhi koi available ya assigned order nahi hai.</div>';}
+    else $('orders').innerHTML=rows.map(o=>{
+      let items=Array.isArray(o.items)?o.items.map(x=>`${x.name||x.Product||'Product'} × ${x.qty||x.quantity||1}`).join(', '):String(o.items||'');
+      let hasLoc=o.latitude!=null&&o.longitude!=null;
+      let map=hasLoc?`<a class="map" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(o.latitude+','+o.longitude)}">🗺️ Customer Location / Navigate</a>`:`<div class="status err">📍 Customer GPS location is not saved. Customer App me Location Allow karke order place karein.</div>`;
+      const done=['Delivered','Cancelled','Canceled','Order Cancelled'].includes(String(o.status||''));
+      const mine=String(o.rider_id)===String(riderId)||String(activeOrderId)===String(o.id);
+      const claim=riderOnline&&!o.rider_id&&!done?`<button class="primary" style="margin-top:8px;width:100%" onclick='claimOrder(${JSON.stringify(o.id)})'>🚴 Accept Order</button>`:'';
+      const phone=o.mobile?`<a class="map" href="tel:${String(o.mobile).replace(/[^+0-9]/g,'')}">📞 Call Customer</a>`:'';
+      const actions=mine&&!done?`<div class="row" style="margin-top:8px">${riderStageActions(o)}<button class="danger" onclick='setStatus(${JSON.stringify(o.id)},"Cancelled")'>❌ Cancel</button></div>`:'';
+      return `<div class="order"><b>Order #${o.id}</b><br>📌 Status: ${o.status||''}<br>👤 ${o.customer_name||''}<br>📞 ${o.mobile||''}<br>📍 ${o.address||''}<br>🛒 ${items}<br>💰 ₹${o.total||0}<br>${phone}<br>${map}${claim}${actions}</div>`;
+    }).join('');
+    if(pager){
+      const remaining=Math.max(0,riderOrderTotal-riderOrderRows.length);
+      pager.innerHTML=remaining?`<button class="primary" type="button" onclick="loadOrders(true)">Load More Orders (${remaining} left)</button>`:`<span class="status">All ${riderOrderRows.length} relevant orders loaded</span>`;
+    }
+  }catch(e){
+    if(token!==riderOrderRequestToken)return;
+    $('ordersMsg').textContent='Orders load failed: '+(e.message||e);
+    $('ordersMsg').className='status err';
   }
-  const image1=await fileToDataURL($('pImage').files[0]);
-  const image2=await fileToDataURL($('pImage2').files[0]);
-  const payload={Products:option ? `${name} (${option})` : name,Price:price,Image1:image1,Image2:image2,Image3:null};
-  const r=await db.from('Products').insert(payload).select();
-  if(r.error)return msg('productMsg','Product save failed: '+r.error.message);
-  ['pName','pOption','pPrice','pImage','pImage2'].forEach(id=>$(id).value='');
-  msg('productMsg','✅ Product save ho gaya: '+name+' — '+option,true); loadProducts();
 }
-async function loadProducts(){
-  const r=await db.from('Products').select('*').limit(30);
-  if(r.error){$('productList').innerHTML='<div class="status err">Products load failed: '+r.error.message+'</div>';return}
-  $('productList').innerHTML=r.data.map(p=>`<div class="product-item">${p.Image1?`<img class="thumb" src="${String(p.Image1).replace(/"/g,'&quot;')}" onerror="this.style.display='none'">`:''}<b>${p.Products||p.name||'Product'}</b>${p.Option||p.option?` — ${p.Option||p.option}`:''} — ₹${p.Price||p.price||0}${p.Image2?`<br>🖼️ Image 2 added`:''}</div>`).join('')||'<div class="status">No products yet.</div>';
-}
-async function logout(){stopLocation();await db.auth.signOut();$('app').classList.add('hidden');$('login').classList.remove('hidden');$('password').value=''}$('loginBtn').onclick=login;$('startBtn').onclick=startLocation;$('stopBtn').onclick=stopLocation;$('logoutBtn').onclick=logout;$('saveProductBtn').onclick=saveProduct;$('password').addEventListener('keydown',e=>{if(e.key==='Enter')login()});db.auth.getSession().then(({data})=>{if(data.session){riderId=data.session.user.id;$('login').classList.add('hidden');$('app').classList.remove('hidden');loadOrders();loadProducts()}});if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>{});} </script>
+function zkPartnerGPS(on){const el=document.getElementById('partnerGpsStatus'),badge=document.getElementById('partnerBadge');if(el)el.textContent=on?'ON':'OFF';if(badge){badge.textContent=on?'● Location ON':'● Offline';badge.classList.toggle('online',on)}}
+async function logout(){stopLocation();await db.auth.signOut();$('app').classList.add('hidden');$('login').classList.remove('hidden');$('password').value=''}$('loginBtn').onclick=login;$('startBtn').onclick=startLocation;$('stopBtn').onclick=stopLocation;$('logoutBtn').onclick=logout;$('password').addEventListener('keydown',e=>{if(e.key==='Enter')login()});db.auth.getSession().then(({data,error})=>{if(error){msg('loginMsg','Session restore nahi ho paaya. Internet check karke dobara kholein.');return;}if(data?.session?.user?.id){riderId=data.session.user.id;$('login').classList.add('hidden');$('app').classList.remove('hidden');riderOnline=false;renderAvailability();setTimeout(zkInitMap,100);loadOrders();startOrderRealtime();setTimeout(()=>window.zinkitLoadEarnings?.(),500);}}).catch(e=>msg('loginMsg','Session restore failed: '+(e?.message||e)));if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>{});} </script>
 <script id="zinkit-rider-earnings-connected">
 (function(){
-  window.zinkitLoadEarnings=async function(){const el=document.getElementById('zinkitEarningsSummary');if(!el||!window.db||!window.riderId)return;try{const r=await window.db.from('orders').select('id,status,total,created_at').eq('rider_id',window.riderId).order('created_at',{ascending:false}).limit(1000);if(r.error)throw r.error;const delivered=(r.data||[]).filter(o=>String(o.status||'').toLowerCase()==='delivered');const total=delivered.reduce((s,o)=>s+Math.max(0,Number(o.total||0))*0.10,0);el.textContent='₹'+total.toFixed(2)+' earned • '+delivered.length+' delivered orders';el.className='status ok'}catch(e){el.textContent='Earnings load failed: '+(e.message||e);el.className='status err'}};
+  window.zinkitLoadEarnings=async function(){const el=document.getElementById('zinkitEarningsSummary');if(!el||!window.db||!window.riderId)return;try{const r=await window.db.from('orders').select('id,status,total,created_at').eq('rider_id',window.riderId).order('created_at',{ascending:false}).limit(1000);if(r.error)throw r.error;const delivered=(r.data||[]).filter(o=>String(o.status||'').toLowerCase()==='delivered');const gross=delivered.reduce((s,o)=>s+Math.max(0,Number(o.total||0)),0);el.textContent=delivered.length+' completed deliveries • ₹'+gross.toFixed(2)+' delivered order value (rider payout not configured)';el.className='status ok'}catch(e){el.textContent='Earnings load failed: '+(e.message||e);el.className='status err'}};
   document.addEventListener('DOMContentLoaded',()=>setTimeout(window.zinkitLoadEarnings,700));
 })();
 </script>
-<script>if("serviceWorker" in navigator){window.addEventListener("load",async()=>{try{const reg=await navigator.serviceWorker.register("./sw.js?v=zinkit-rider-pwa-icons-v1");if(reg.waiting)reg.waiting.postMessage({type:"SKIP_WAITING"});reg.addEventListener("updatefound",()=>{const nw=reg.installing;if(!nw)return;nw.addEventListener("statechange",()=>{if(nw.state==="installed"&&navigator.serviceWorker.controller)nw.postMessage({type:"SKIP_WAITING"})})});let reloaded=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!reloaded){reloaded=true;window.location.reload()}})}catch(e){console.warn("PWA update check failed",e)}})}</script></body></html>
+<!-- Rider PWA: no forced page reload on service-worker controller change. --><script>
+let zkMap=null,zkMarker=null,zkDestMarker=null,zkPos=null,zkDest=null,zkRouteLine=null,zkRouteLastAt=0,zkRouteLastPos=null,zkRouteRequest=0,zkRouteFitOnce=false;
+function zkSetMetric(id,value){const e=document.getElementById(id);if(e)e.textContent=value}
+function zkInitMap(){if(zkMap||!window.L)return;zkMap=L.map('riderMap',{zoomControl:true,preferCanvas:true}).setView([23.61,85.28],6);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(zkMap);setTimeout(()=>zkMap.invalidateSize(),300)}
+function zkMapUpdate(lat,lon){const firstFix=!zkPos;zkPos=[+lat,+lon];zkInitMap();if(!zkMap)return;const riderIcon=L.divIcon({className:'',html:'<div class="zkRiderPin">🏍️</div>',iconSize:[40,40],iconAnchor:[20,20]});if(!zkMarker)zkMarker=L.marker(zkPos,{icon:riderIcon,zIndexOffset:1000}).addTo(zkMap).bindPopup('Your live location');else zkMarker.setLatLng(zkPos);if(firstFix){if(zkDest)zkMap.fitBounds([zkPos,zkDest],{padding:[45,45],maxZoom:16});else zkMap.setView(zkPos,16)}const st=document.getElementById('riderMapStatus');if(st)st.textContent='🟢 Rider GPS live • Accuracy updating';if(zkDest)zkFetchRoadRoute(false)}
+function zkDestination(o){if(!o||!Number.isFinite(Number(o.latitude))||!Number.isFinite(Number(o.longitude))||Number(o.latitude)===0||Number(o.longitude)===0){zkDest=null;zkSetMetric('zkRouteDistance','—');zkSetMetric('zkRouteEta','—');zkSetMetric('zkRouteState','No drop');const n=document.getElementById('zkRouteNotice');if(n)n.textContent='Customer GPS location order mein nahi mili. Google Maps route available nahi hai.';return}zkDest=[Number(o.latitude),Number(o.longitude)];zkInitMap();if(!zkMap)return;const destIcon=L.divIcon({className:'',html:'<div class="zkDestPin"><span>⌖</span></div>',iconSize:[32,32],iconAnchor:[16,30]});if(!zkDestMarker)zkDestMarker=L.marker(zkDest,{icon:destIcon}).addTo(zkMap).bindPopup('Customer drop location');else zkDestMarker.setLatLng(zkDest);zkRouteFitOnce=false;if(zkPos)zkMap.fitBounds([zkPos,zkDest],{padding:[45,45],maxZoom:16});else zkMap.setView(zkDest,14);zkFetchRoadRoute(true)}
+function zkHaversine(a,b){const r=6371000,to=x=>x*Math.PI/180,d1=to(b[0]-a[0]),d2=to(b[1]-a[1]),x=Math.sin(d1/2)**2+Math.cos(to(a[0]))*Math.cos(to(b[0]))*Math.sin(d2/2)**2;return 2*r*Math.asin(Math.sqrt(x))}
+async function zkFetchRoadRoute(force){if(!zkPos||!zkDest)return;const now=Date.now();if(!force&&now-zkRouteLastAt<12000&&zkRouteLastPos&&zkHaversine(zkRouteLastPos,zkPos)<45)return;zkRouteLastAt=now;zkRouteLastPos=zkPos.slice();const request=++zkRouteRequest;zkSetMetric('zkRouteState','Routing…');const notice=document.getElementById('zkRouteNotice');if(notice)notice.textContent='Road route aur ETA calculate ho raha hai…';try{const url='https://router.project-osrm.org/route/v1/driving/'+zkPos[1]+','+zkPos[0]+';'+zkDest[1]+','+zkDest[0]+'?overview=full&geometries=geojson&steps=true';const response=await fetch(url,{headers:{'Accept':'application/json'}});if(!response.ok)throw new Error('Route server unavailable');const data=await response.json();if(request!==zkRouteRequest)return;if(data.code!=='Ok'||!data.routes?.length)throw new Error('Road route nahi mila');const route=data.routes[0],latlngs=route.geometry.coordinates.map(c=>[c[1],c[0]]);if(!zkRouteLine)zkRouteLine=L.polyline(latlngs,{color:'#2878ee',weight:7,opacity:.9,lineCap:'round',lineJoin:'round'}).addTo(zkMap);else zkRouteLine.setLatLngs(latlngs);const km=route.distance/1000,mins=Math.max(1,Math.round(route.duration/60));zkSetMetric('zkRouteDistance',km<10?km.toFixed(1)+' km':Math.round(km)+' km');zkSetMetric('zkRouteEta',mins<60?mins+' min':Math.floor(mins/60)+' hr '+(mins%60)+' min');zkSetMetric('zkRouteState','Live route');if(notice)notice.textContent='Road route updated • ETA traffic-free estimate hai; actual time traffic aur road conditions par depend karega.';if(!zkRouteFitOnce){zkMap.fitBounds(zkRouteLine.getBounds(),{padding:[38,38],maxZoom:16});zkRouteFitOnce=true}}catch(e){if(request!==zkRouteRequest)return;zkSetMetric('zkRouteState','Unavailable');if(notice)notice.textContent='Live road route abhi load nahi hua. Google Maps Navigation button use karein. '+(e.message||'');}}
+function zkLocate(){if(zkPos){zkMap.setView(zkPos,17);if(zkMarker)zkMarker.openPopup();return}navigator.geolocation.getCurrentPosition(p=>zkMapUpdate(p.coords.latitude,p.coords.longitude),e=>alert('GPS: '+e.message),{enableHighAccuracy:true,timeout:15000})}
+function zkNavigate(){if(!zkDest)return alert('Order destination not available');const origin=zkPos?'&origin='+encodeURIComponent(zkPos.join(',')):'';window.open('https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(zkDest.join(','))+origin+'&travelmode=driving','_blank','noopener')}
+function zkToggleMapFullscreen(){const card=document.querySelector('.zkMapCard');if(!card)return;card.classList.toggle('zkMapFullscreen');const b=card.querySelector('.zkFullBtn');if(b)b.textContent=card.classList.contains('zkMapFullscreen')?'✕ Close Map':'⛶ Full Map';setTimeout(()=>zkMap?.invalidateSize(),250)}
+document.addEventListener('DOMContentLoaded',()=>{const app=document.getElementById('app');if(app&&!app.classList.contains('hidden'))setTimeout(zkInitMap,350);});
+</script></body></html>
