@@ -1,3 +1,4 @@
+
 name: ZinKit Android APK Build
 
 on:
@@ -34,8 +35,13 @@ jobs:
         with:
           packages: platform-tools;platforms;android-35;build-tools;35.0.0
 
+      - name: Accept Android SDK Licenses
+        shell: bash
+        run: yes | sdkmanager --licenses
+
       - name: Extract Android ZIP files
-        run: |yes | sdkmanager --licenses
+        shell: bash
+        run: |
           mkdir -p android-source
           find . -maxdepth 1 -type f -iname "*.zip" -print0 |
           while IFS= read -r -d '' file; do
