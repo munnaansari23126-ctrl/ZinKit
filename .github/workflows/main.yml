@@ -35,7 +35,7 @@ jobs:
           packages: platform-tools;platforms;android-35;build-tools;35.0.0
 
       - name: Extract Android ZIP files
-        run: |
+        run: |yes | sdkmanager --licenses
           mkdir -p android-source
           find . -maxdepth 1 -type f -iname "*.zip" -print0 |
           while IFS= read -r -d '' file; do
