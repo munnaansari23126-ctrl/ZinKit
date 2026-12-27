@@ -32,15 +32,18 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
 
       - name: Accept Android SDK Licenses
         shell: bash
         run: yes | sdkmanager --licenses
+
+      - name: Install Android SDK Packages
+        shell: bash
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Extract Android ZIP files
         shell: bash
