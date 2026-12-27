@@ -1,5 +1,4 @@
-
-name: Build Customer Admin Rider APKs
+APKs
 
 on:
   workflow_dispatch:
