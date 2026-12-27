@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build ZinKit Customer Admin Rider APKs
+    name: Inspect and Build ZinKit APKs
     runs-on: ubuntu-latest
 
     steps:
@@ -58,7 +58,7 @@ jobs:
 
           echo "Android SDK ready"
 
-      - name: Extract Project ZIP Files
+      - name: Extract ZIP Files
         shell: bash
         run: |
           set -euo pipefail
@@ -66,60 +66,103 @@ jobs:
           mkdir -p extracted
 
           while IFS= read -r -d '' ZIP_FILE; do
-            echo "Extracting: $ZIP_FILE"
             ZIP_NAME=$(basename "$ZIP_FILE" .zip)
+
+            echo "Extracting $ZIP_FILE"
+
             mkdir -p "extracted/$ZIP_NAME"
             unzip -oq "$ZIP_FILE" -d "extracted/$ZIP_NAME"
-          done < <(find "$GITHUB_WORKSPACE" \
-            -maxdepth 3 -type f -name "*.zip" \
-            -not -path "*/.git/*" -print0)
 
-          echo "Project files:"
-          find extracted -type f \
-            \( -name package.json -o -name gradlew \) -print
+          done < <(
+            find "$GITHUB_WORKSPACE" \
+              -maxdepth 3 \
+              -type f \
+              -name "*.zip" \
+              -not -path "*/.git/*" \
+              -not -path "*/extracted/*" \
+              -print0
+          )
 
-      - name: Build Customer Admin Rider APKs
+          echo "ZIP extraction complete"
+
+      - name: Inspect All Project Files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "========== PROJECT FILES =========="
+
+          find extracted -maxdepth 6 -type f \
+            \( -name package.json \
+            -o -name capacitor.config.ts \
+            -o -name capacitor.config.json \
+            -o -name capacitor.config.js \
+            -o -name gradlew \
+            -o -name settings.gradle \
+            -o -name settings.gradle.kts \) \
+            -print
+
+          echo "========== PACKAGE CONTENTS =========="
+
+          while IFS= read -r FILE; do
+            echo "----- $FILE -----"
+            cat "$FILE"
+          done < <(
+            find extracted -type f -name package.json \
+              -not -path "*/node_modules/*"
+          )
+
+          echo "========== DIRECTORY TREE =========="
+
+          find extracted -maxdepth 4 -type d | sort
+
+      - name: Build Available Android Projects
         shell: bash
         run: |
           set -euo pipefail
 
           mkdir -p "$GITHUB_WORKSPACE/apk-output"
 
-          for APP in customer admin rider; do
-            echo "========== Building $APP =========="
+          FOUND_APPS=0
 
-            PACKAGE_FILE=$(find "$GITHUB_WORKSPACE" \
-              -type d \( -name node_modules -o -name .git \
-              -o -name apk-output \) -prune -o \
-              -type f -iname package.json \
-              -print | while read -r FILE; do
-                DIR=$(dirname "$FILE")
-                BASE=$(basename "$DIR" | tr '[:upper:]' '[:lower:]')
-                if [ "$BASE" = "$APP" ]; then
-                  echo "$FILE"
-                  break
-                fi
-              done)
+          for APP in customer admin rider; do
+
+            echo "========== Searching $APP =========="
+
+            PACKAGE_FILE=""
+
+            while IFS= read -r FILE; do
+              DIR=$(dirname "$FILE")
+              BASE=$(basename "$DIR" | tr '[:upper:]' '[:lower:]')
+
+              if [ "$BASE" = "$APP" ]; then
+                PACKAGE_FILE="$FILE"
+                break
+              fi
+            done < <(
+              find "$GITHUB_WORKSPACE/extracted" \
+                -type d \( -name node_modules -o -name .git \) -prune -o \
+                -type f -name package.json -print
+            )
 
             if [ -z "$PACKAGE_FILE" ]; then
-              echo "ERROR: $APP project/package.json not found."
-              echo "Available package.json files:"
-              find "$GITHUB_WORKSPACE" \
-                -type d \( -name node_modules -o -name .git \
-                -o -name apk-output \) -prune -o \
-                -type f -iname package.json -print
-              exit 1
+              echo "WARNING: Separate $APP project not found."
+              continue
             fi
 
             APP_DIR=$(dirname "$PACKAGE_FILE")
             cd "$APP_DIR"
 
-            echo "App directory: $APP_DIR"
+            echo "Building from: $APP_DIR"
 
-            if ! node -e \
-              "require('./package.json').dependencies?.['@capacitor/core'] || require('./package.json').devDependencies?.['@capacitor/core']" \
-              >/dev/null 2>&1; then
-              echo "ERROR: $APP is not confirmed as a Capacitor project."
+            if ! node -e "
+              const p=require('./package.json');
+              process.exit(
+                p.dependencies?.['@capacitor/core'] ||
+                p.devDependencies?.['@capacitor/core'] ? 0 : 1
+              );
+            "; then
+              echo "ERROR: $APP is not a Capacitor project."
               exit 1
             fi
 
@@ -143,6 +186,7 @@ jobs:
             fi
 
             chmod +x gradlew
+
             ./gradlew --no-daemon assembleDebug
 
             APK=$(find app/build/outputs/apk/debug \
@@ -156,13 +200,29 @@ jobs:
             cp "$APK" \
               "$GITHUB_WORKSPACE/apk-output/ZinKit-$APP-debug.apk"
 
+            FOUND_APPS=$((FOUND_APPS + 1))
+
             cd "$GITHUB_WORKSPACE"
+
           done
 
-          echo "========== BUILD COMPLETE =========="
+          echo "========== BUILD SUMMARY =========="
+
+          if [ "$FOUND_APPS" -eq 0 ]; then
+            echo "ERROR: No separate Customer, Admin or Rider Capacitor projects found."
+            exit 1
+          fi
+
+          echo "Successfully built APK count: $FOUND_APPS"
           ls -lh apk-output
 
-      - name: Upload APK Artifacts
+          if [ "$FOUND_APPS" -ne 3 ]; then
+            echo "ERROR: All three separate app projects are required."
+            exit 1
+          fi
+
+      - name: Upload APK Files
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: ZinKit-Customer-Admin-Rider-APKs
