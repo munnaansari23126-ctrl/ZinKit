@@ -1,13 +1,76 @@
+
 name: Build Customer Admin Rider APKs
-shell: bash
-run: |
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ZinKit APKs
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        shell: bash
+        run: |
           set -euo pipefail
+
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
+            -type f -name sdkmanager -print -quit)
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: Android sdkmanager not found."
+            exit 1
+          fi
+
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+          set -o pipefail
+
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Build Customer Admin Rider APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+
           mkdir -p apk-output
 
           for app in customer admin rider; do
             echo "========== Building $app =========="
 
-            PACKAGE_FILE=$(find . -type d -name node_modules -prune -o -type f -path "*/$app/package.json" -print -quit)
+            PACKAGE_FILE=$(find . \
+              -type d -name node_modules -prune -o \
+              -type f -path "*/$app/package.json" -print -quit)
 
             if [ -z "$PACKAGE_FILE" ]; then
               echo "ERROR: $app/package.json was not found."
@@ -15,7 +78,7 @@ run: |
             fi
 
             APP_DIR=$(dirname "$PACKAGE_FILE")
-            cd "$APP_DIR"
+            cd "$GITHUB_WORKSPACE/$APP_DIR"
 
             if [ -f package-lock.json ]; then
               npm ci
@@ -28,18 +91,23 @@ run: |
             fi
 
             npx cap sync android
+
             cd android
             chmod +x gradlew
+
             ./gradlew --no-daemon assembleDebug
 
-            APK=$(find app/build/outputs/apk/debug -type f -name "*.apk" -print -quit)
+            APK=$(find app/build/outputs/apk/debug \
+              -type f -name "*.apk" -print -quit)
 
             if [ -z "$APK" ]; then
               echo "ERROR: $app APK was not generated."
               exit 1
             fi
 
-            cp "$APK" "$GITHUB_WORKSPACE/apk-output/ZinKit-$app-debug.apk"
+            cp "$APK" \
+              "$GITHUB_WORKSPACE/apk-output/ZinKit-$app-debug.apk"
+
             cd "$GITHUB_WORKSPACE"
           done
 
