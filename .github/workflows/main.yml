@@ -1,7 +1,11 @@
 
 name: ZinKit Android APKs
 
-'on': [workflow_dispatch, push]
+'on':
+  workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -36,36 +40,47 @@ jobs:
             platforms;android-35
             build-tools;35.0.0
 
-      - name: Check Android SDK
+      - name: Verify Android SDK
         shell: bash
         run: |
           set -euo pipefail
           sdkmanager --list_installed
-          echo "Android SDK ready."
+          echo "Android SDK setup successful."
+
+      - name: Show Repository Structure
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Repository folders:"
+          find . -maxdepth 3 \
+            -type f \( -name package.json -o -name gradlew \) \
+            -not -path "*/node_modules/*" \
+            -print
 
       - name: Build Customer Admin Rider APKs
         shell: bash
         run: |
           set -euo pipefail
 
-          mkdir -p apk-output
+          mkdir -p "$GITHUB_WORKSPACE/apk-output"
 
           for app in customer admin rider; do
             echo "========== Building $app =========="
 
-            PACKAGE_FILE=$(find . \
+            PACKAGE_FILE=$(find "$GITHUB_WORKSPACE" \
               -type d -name node_modules -prune -o \
               -type f -path "*/$app/package.json" -print -quit)
 
             if [ -z "$PACKAGE_FILE" ]; then
               echo "ERROR: $app/package.json was not found."
+              echo "Check the repository structure above."
               exit 1
             fi
 
             APP_DIR=$(dirname "$PACKAGE_FILE")
-            cd "$GITHUB_WORKSPACE/$APP_DIR"
+            cd "$APP_DIR"
 
-            echo "Building from: $PWD"
+            echo "App directory: $PWD"
 
             if [ -f package-lock.json ]; then
               npm ci
@@ -103,8 +118,8 @@ jobs:
             cd "$GITHUB_WORKSPACE"
           done
 
-          echo "All APKs generated:"
-          ls -lh apk-output
+          echo "========== APK BUILD COMPLETE =========="
+          ls -lh "$GITHUB_WORKSPACE/apk-output"
 
       - name: Upload APK Files
         uses: actions/upload-artifact@v4
