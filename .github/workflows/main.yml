@@ -1,3 +1,4 @@
+
 name: ZinKit Android APKs
 
 'on':
@@ -34,24 +35,42 @@ jobs:
         with:
           cmdline-tools-version: 12266719
           accept-android-sdk-licenses: true
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+
+      - name: Install Android SDK Packages
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
+            -type f -name sdkmanager -print -quit)
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found."
+            exit 1
+          fi
+
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+          echo "Android SDK installation completed."
 
       - name: Verify Android SDK
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --list_installed
-          echo "Android SDK setup successful."
+          test -d "$ANDROID_HOME/platform-tools"
+          test -d "$ANDROID_HOME/platforms/android-35"
+          test -d "$ANDROID_HOME/build-tools/35.0.0"
+          echo "Android SDK ready."
 
       - name: Show Repository Structure
         shell: bash
         run: |
           set -euo pipefail
-          echo "Repository folders:"
-          find . -maxdepth 3 \
+          echo "Checking repository..."
+          find . -maxdepth 6 \
             -type f \( -name package.json -o -name gradlew \) \
             -not -path "*/node_modules/*" \
             -print
@@ -68,11 +87,11 @@ jobs:
 
             PACKAGE_FILE=$(find "$GITHUB_WORKSPACE" \
               -type d -name node_modules -prune -o \
-              -type f -path "*/$app/package.json" -print -quit)
+              -type f -path "*/$app/package.json" \
+              -print -quit)
 
             if [ -z "$PACKAGE_FILE" ]; then
               echo "ERROR: $app/package.json was not found."
-              echo "Check the repository structure above."
               exit 1
             fi
 
@@ -101,6 +120,7 @@ jobs:
             fi
 
             chmod +x gradlew
+
             ./gradlew --no-daemon assembleDebug
 
             APK=$(find app/build/outputs/apk/debug \
@@ -117,7 +137,7 @@ jobs:
             cd "$GITHUB_WORKSPACE"
           done
 
-          echo "========== APK BUILD COMPLETE =========="
+          echo "========== BUILD COMPLETE =========="
           ls -lh "$GITHUB_WORKSPACE/apk-output"
 
       - name: Upload APK Files
