@@ -30,26 +30,32 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: 12266719
-          accept-android-sdk-licenses: true
-
       - name: Install Android SDK Packages
         shell: bash
         run: |
           set -euo pipefail
 
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
-            -type f -name sdkmanager -print -quit)
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 
-          if [ -z "$SDKMANAGER" ]; then
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+
+          if [ ! -f "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" \
+              -type f -name sdkmanager -print -quit)
+          fi
+
+          if [ -z "${SDKMANAGER:-}" ] || [ ! -f "$SDKMANAGER" ]; then
             echo "ERROR: sdkmanager not found."
             exit 1
           fi
 
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+          echo "Using sdkmanager: $SDKMANAGER"
+          echo "Android SDK root: $SDK_ROOT"
+
+          (yes || true) | "$SDKMANAGER" \
+            --sdk_root="$SDK_ROOT" --licenses
+
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
@@ -60,16 +66,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -d "$ANDROID_HOME/platform-tools"
-          test -d "$ANDROID_HOME/platforms/android-35"
-          test -d "$ANDROID_HOME/build-tools/35.0.0"
+
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+
+          test -d "$SDK_ROOT/platform-tools"
+          test -d "$SDK_ROOT/platforms/android-35"
+          test -d "$SDK_ROOT/build-tools/35.0.0"
+
           echo "Android SDK ready."
 
       - name: Show Repository Structure
         shell: bash
         run: |
           set -euo pipefail
+
           echo "Checking repository..."
+
           find . -maxdepth 6 \
             -type f \( -name package.json -o -name gradlew \) \
             -not -path "*/node_modules/*" \
