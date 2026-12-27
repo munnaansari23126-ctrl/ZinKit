@@ -1,5 +1,6 @@
+name: Build Customer Admin Rider APKs
 shell: bash
-        run: |
+run: |
           set -euo pipefail
           mkdir -p apk-output
 
