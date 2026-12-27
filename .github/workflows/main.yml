@@ -1,5 +1,5 @@
 
-name: ZinKit Android APKs
+name: ZinKit Android APK Build
 
 'on':
   workflow_dispatch:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Customer Admin Rider APKs
+    name: Build ZinKit Customer Admin Rider APKs
     runs-on: ubuntu-latest
 
     steps:
@@ -30,13 +30,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install Android SDK Packages
+      - name: Install Android SDK
         shell: bash
         run: |
           set -euo pipefail
 
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
 
           if [ ! -f "$SDKMANAGER" ]; then
@@ -45,12 +44,9 @@ jobs:
           fi
 
           if [ -z "${SDKMANAGER:-}" ] || [ ! -f "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found."
+            echo "ERROR: sdkmanager not found"
             exit 1
           fi
-
-          echo "Using sdkmanager: $SDKMANAGER"
-          echo "Android SDK root: $SDK_ROOT"
 
           (yes || true) | "$SDKMANAGER" \
             --sdk_root="$SDK_ROOT" --licenses
@@ -60,32 +56,27 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-          echo "Android SDK installation completed."
+          echo "Android SDK ready"
 
-      - name: Verify Android SDK
+      - name: Extract Project ZIP Files
         shell: bash
         run: |
           set -euo pipefail
 
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p extracted
 
-          test -d "$SDK_ROOT/platform-tools"
-          test -d "$SDK_ROOT/platforms/android-35"
-          test -d "$SDK_ROOT/build-tools/35.0.0"
+          while IFS= read -r -d '' ZIP_FILE; do
+            echo "Extracting: $ZIP_FILE"
+            ZIP_NAME=$(basename "$ZIP_FILE" .zip)
+            mkdir -p "extracted/$ZIP_NAME"
+            unzip -oq "$ZIP_FILE" -d "extracted/$ZIP_NAME"
+          done < <(find "$GITHUB_WORKSPACE" \
+            -maxdepth 3 -type f -name "*.zip" \
+            -not -path "*/.git/*" -print0)
 
-          echo "Android SDK ready."
-
-      - name: Show Repository Structure
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          echo "Checking repository..."
-
-          find . -maxdepth 6 \
-            -type f \( -name package.json -o -name gradlew \) \
-            -not -path "*/node_modules/*" \
-            -print
+          echo "Project files:"
+          find extracted -type f \
+            \( -name package.json -o -name gradlew \) -print
 
       - name: Build Customer Admin Rider APKs
         shell: bash
@@ -94,23 +85,43 @@ jobs:
 
           mkdir -p "$GITHUB_WORKSPACE/apk-output"
 
-          for app in customer admin rider; do
-            echo "========== Building $app =========="
+          for APP in customer admin rider; do
+            echo "========== Building $APP =========="
 
             PACKAGE_FILE=$(find "$GITHUB_WORKSPACE" \
-              -type d -name node_modules -prune -o \
-              -type f -path "*/$app/package.json" \
-              -print -quit)
+              -type d \( -name node_modules -o -name .git \
+              -o -name apk-output \) -prune -o \
+              -type f -iname package.json \
+              -print | while read -r FILE; do
+                DIR=$(dirname "$FILE")
+                BASE=$(basename "$DIR" | tr '[:upper:]' '[:lower:]')
+                if [ "$BASE" = "$APP" ]; then
+                  echo "$FILE"
+                  break
+                fi
+              done)
 
             if [ -z "$PACKAGE_FILE" ]; then
-              echo "ERROR: $app/package.json was not found."
+              echo "ERROR: $APP project/package.json not found."
+              echo "Available package.json files:"
+              find "$GITHUB_WORKSPACE" \
+                -type d \( -name node_modules -o -name .git \
+                -o -name apk-output \) -prune -o \
+                -type f -iname package.json -print
               exit 1
             fi
 
             APP_DIR=$(dirname "$PACKAGE_FILE")
             cd "$APP_DIR"
 
-            echo "App directory: $PWD"
+            echo "App directory: $APP_DIR"
+
+            if ! node -e \
+              "require('./package.json').dependencies?.['@capacitor/core'] || require('./package.json').devDependencies?.['@capacitor/core']" \
+              >/dev/null 2>&1; then
+              echo "ERROR: $APP is not confirmed as a Capacitor project."
+              exit 1
+            fi
 
             if [ -f package-lock.json ]; then
               npm ci
@@ -127,32 +138,31 @@ jobs:
             cd android
 
             if [ ! -f gradlew ]; then
-              echo "ERROR: Gradle wrapper not found for $app."
+              echo "ERROR: Gradle wrapper missing for $APP"
               exit 1
             fi
 
             chmod +x gradlew
-
             ./gradlew --no-daemon assembleDebug
 
             APK=$(find app/build/outputs/apk/debug \
               -type f -name "*.apk" -print -quit)
 
             if [ -z "$APK" ]; then
-              echo "ERROR: $app APK was not generated."
+              echo "ERROR: APK not generated for $APP"
               exit 1
             fi
 
             cp "$APK" \
-              "$GITHUB_WORKSPACE/apk-output/ZinKit-$app-debug.apk"
+              "$GITHUB_WORKSPACE/apk-output/ZinKit-$APP-debug.apk"
 
             cd "$GITHUB_WORKSPACE"
           done
 
           echo "========== BUILD COMPLETE =========="
-          ls -lh "$GITHUB_WORKSPACE/apk-output"
+          ls -lh apk-output
 
-      - name: Upload APK Files
+      - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ZinKit-Customer-Admin-Rider-APKs
